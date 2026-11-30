@@ -22,6 +22,7 @@ HTTP_CODES = {
 
 def create_app(store=None, *, rpc_url=None):
     app = Flask(__name__, static_folder=None)
+    app.url_map.merge_slashes = False
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     database = Database(store if store is not None else MemoryStore())
     app.register_blueprint(routes(database))

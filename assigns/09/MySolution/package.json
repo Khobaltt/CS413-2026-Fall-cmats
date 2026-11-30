@@ -1,0 +1,10 @@
+{
+  "name": "lambda-studio-storage",
+  "private": true,
+  "scripts": {
+    "test": "node --experimental-vm-modules --test tests/studio.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
