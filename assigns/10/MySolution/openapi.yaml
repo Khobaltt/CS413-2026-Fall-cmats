@@ -1,0 +1,2305 @@
+openapi: 3.1.0
+info:
+  title: Password-authenticated LAMBDA-studio
+  version: '1.0'
+  description: A same-origin SQLite library. Account ownership comes from the verified session. A successful mutation
+    has committed. Program, collection, and case capacity totals 100 per account. Snapshots capture complete records
+    for 10 minutes and are scoped to account and resource. There are up to 64 per account and 256 across the process.
+    Sessions and cursors expire at restart.
+servers:
+- url: http://127.0.0.1:9000
+paths:
+  /api/v1/health:
+    get:
+      summary: Get service health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/programs:
+    get:
+      summary: List programs
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramPage'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{32}$
+      - name: X-CSRF-Token
+        in: header
+        schema:
+          type: string
+        description: Optional session-context check when sent by the studio.
+      security:
+      - sessionCookie: []
+    post:
+      summary: Create program
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+  /api/v1/programs/{id}:
+    get:
+      summary: Get program
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: X-CSRF-Token
+        in: header
+        schema:
+          type: string
+        description: Optional session-context check when sent by the studio.
+      security:
+      - sessionCookie: []
+    put:
+      summary: Update program
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgramResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+    delete:
+      summary: Delete program
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      security:
+      - sessionCookie: []
+  /api/v1/collections:
+    get:
+      summary: List collections
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionPage'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{32}$
+      - name: X-CSRF-Token
+        in: header
+        schema:
+          type: string
+        description: Optional session-context check when sent by the studio.
+      security:
+      - sessionCookie: []
+    post:
+      summary: Create collection
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+  /api/v1/collections/{id}:
+    get:
+      summary: Get collection
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: X-CSRF-Token
+        in: header
+        schema:
+          type: string
+        description: Optional session-context check when sent by the studio.
+      security:
+      - sessionCookie: []
+    put:
+      summary: Update collection
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+    delete:
+      summary: Delete collection
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      security:
+      - sessionCookie: []
+  /api/v1/collections/{id}/cases:
+    post:
+      summary: Append case
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+  /api/v1/collections/{id}/cases/{case_id}:
+    put:
+      summary: Update case
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseInput'
+        x-max-body-bytes: 524288
+      security:
+      - sessionCookie: []
+    delete:
+      summary: Delete case
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResult'
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+                pattern: ^"[1-9][0-9]*"$
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown record or a record owned by a different account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '409':
+          description: Conflict or capacity limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: revision_conflict
+                      message: The record has changed.
+                      current_revision: 2
+                duplicate:
+                  value:
+                    error:
+                      code: duplicate_name
+                      message: That name is already in use.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]*"$
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      security:
+      - sessionCookie: []
+  /api/v1/auth/csrf:
+    get:
+      summary: Bootstrap a short-lived anonymous or session-bound CSRF context
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfToken'
+          headers:
+            Set-Cookie:
+              description: Host-only HttpOnly cookie with Path=/ and SameSite=Lax. HTTPS adds Secure and __Host-
+                names.
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - $ref: '#/components/parameters/BootstrapOrigin'
+      - name: X-CSRF-Bootstrap
+        in: header
+        required: true
+        schema:
+          const: '1'
+  /api/v1/auth/register:
+    post:
+      summary: Register an account with an identical acknowledgement for duplicate names
+      security: []
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+              example:
+                message: If those details were eligible, the account is ready. Try signing in.
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Expected JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Fixed window exhausted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            example:
+              username: demo-user
+              password: <PASSWORD>
+  /api/v1/auth/login:
+    post:
+      summary: Verify password and rotate session
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfToken'
+          headers:
+            Set-Cookie:
+              description: Host-only HttpOnly cookie with Path=/ and SameSite=Lax. HTTPS adds Secure and __Host-
+                names.
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Expected JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Fixed window exhausted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Session capacity reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            example:
+              username: demo-user
+              password: <PASSWORD>
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke and clear the current session
+      security:
+      - sessionCookie: []
+      responses:
+        '204':
+          description: Success
+          headers:
+            Set-Cookie:
+              description: Host-only HttpOnly cookie with Path=/ and SameSite=Lax. HTTPS adds Secure and __Host-
+                names.
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+  /api/v1/auth/me:
+    get:
+      summary: Return only public account ID and username
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicAccount'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, malformed, expired or revoked session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue.
+  /api/v1/auth/password:
+    put:
+      summary: Verify current password, revoke sessions, and rotate
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsrfToken'
+          headers:
+            Set-Cookie:
+              description: Host-only HttpOnly cookie with Path=/ and SameSite=Lax. HTTPS adds Secure and __Host-
+                names.
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid session, or invalid current password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin or CSRF validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: invalid_csrf
+                  message: Refresh the security token and try again.
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Expected JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Fixed window exhausted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+            example:
+              current_password: <CURRENT_PASSWORD>
+              new_password: <NEW_PASSWORD>
+  /:
+    get:
+      summary: Studio
+      security: []
+      responses:
+        '200':
+          description: Public studio content
+  /signin:
+    get:
+      summary: Sign-in page
+      security: []
+      responses:
+        '200':
+          description: Public studio content
+  /register:
+    get:
+      summary: Registration page
+      security: []
+      responses:
+        '200':
+          description: Public studio content
+  /studio/{asset}:
+    get:
+      summary: Studio page assets
+      security: []
+      responses:
+        '200':
+          description: Public studio content
+        '404':
+          description: Asset not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: asset
+        in: path
+        required: true
+        schema:
+          type: string
+  /rpc:
+    post:
+      summary: Independent public LAMBDA3 JSON-RPC
+      externalDocs:
+        description: Method schemas, limits and examples
+        url: ./Assig07/RPC.md
+      description: 1 MiB body, 8 batch entries, 16384 UTF-8 source bytes and a 2-second deadline per source call.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RpcRequest'
+            example:
+              jsonrpc: '2.0'
+              method: lambda.interpret
+              id: 1
+              params:
+                source: 6 * 7
+      responses:
+        '200':
+          description: JSON-RPC reply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RpcResponse'
+              example:
+                jsonrpc: '2.0'
+                id: 1
+                result:
+                  type: sint
+                  value: '42'
+        '204':
+          description: Notification with no response
+        '413':
+          description: Body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Expected application/json
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                required:
+                - error
+                additionalProperties: false
+components:
+  schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          const: ok
+        version:
+          const: '1.0'
+      required:
+      - status
+      - version
+      additionalProperties: false
+    Expected:
+      oneOf:
+      - type: object
+        properties:
+          kind:
+            const: value
+          value:
+            type: string
+            x-max-utf8-bytes: 16384
+        required:
+        - kind
+        - value
+        additionalProperties: false
+      - type: object
+        properties:
+          kind:
+            const: error
+          category:
+            enum:
+            - syntax
+            - type
+        required:
+        - kind
+        - category
+        additionalProperties: false
+    Error:
+      type: object
+      properties:
+        error:
+          oneOf:
+          - type: object
+            properties:
+              code:
+                enum:
+                - invalid_request
+                - record_not_found
+                - method_not_allowed
+                - duplicate_name
+                - capacity_limit
+                - request_too_large
+                - unsupported_media_type
+                - precondition_required
+                - internal_error
+                - authentication_required
+                - invalid_credentials
+                - invalid_origin
+                - invalid_csrf
+                - rate_limited
+                - session_capacity
+                - invalid_host
+              message:
+                type: string
+            required:
+            - code
+            - message
+            additionalProperties: false
+          - type: object
+            properties:
+              code:
+                const: revision_conflict
+              message:
+                type: string
+              current_revision:
+                type: integer
+                minimum: 1
+            required:
+            - code
+            - message
+            - current_revision
+            additionalProperties: false
+      required:
+      - error
+      additionalProperties: false
+      example:
+        error:
+          code: authentication_required
+          message: Sign in to continue.
+    ProgramInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+        source:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-utf8-bytes: 16384
+      required:
+      - name
+      - source
+      additionalProperties: false
+    Program:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+        source:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-utf8-bytes: 16384
+        id:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+      required:
+      - name
+      - description
+      - source
+      - id
+      - created_at
+      - updated_at
+      - revision
+      additionalProperties: false
+    ProgramResult:
+      type: object
+      properties:
+        program:
+          $ref: '#/components/schemas/Program'
+      required:
+      - program
+      additionalProperties: false
+    ProgramPage:
+      type: object
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Program'
+        next_cursor:
+          oneOf:
+          - type: string
+            pattern: ^[a-f0-9]{32}$
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+    CollectionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+      required:
+      - name
+      additionalProperties: false
+    Collection:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+        id:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+        cases:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/Case'
+      required:
+      - name
+      - description
+      - id
+      - created_at
+      - updated_at
+      - revision
+      - cases
+      additionalProperties: false
+    CollectionResult:
+      type: object
+      properties:
+        collection:
+          $ref: '#/components/schemas/Collection'
+      required:
+      - collection
+      additionalProperties: false
+    CollectionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Collection'
+        next_cursor:
+          oneOf:
+          - type: string
+            pattern: ^[a-f0-9]{32}$
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+    CaseInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+        source:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-utf8-bytes: 16384
+        expected:
+          $ref: '#/components/schemas/Expected'
+      required:
+      - name
+      - source
+      - expected
+      additionalProperties: false
+    Case:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-after-trimming: 120
+        description:
+          type: string
+          maxLength: 2000
+          default: ''
+        source:
+          type: string
+          minLength: 1
+          pattern: \S
+          x-max-utf8-bytes: 16384
+        expected:
+          $ref: '#/components/schemas/Expected'
+        id:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+      required:
+      - name
+      - description
+      - source
+      - expected
+      - id
+      additionalProperties: false
+    Credentials:
+      type: object
+      properties:
+        username:
+          type: string
+          description: Trim then match [A-Za-z0-9][A-Za-z0-9_-]{2,31}, use lowercase.
+        password:
+          type: string
+          format: password
+          minLength: 15
+          maxLength: 256
+          description: Unicode NFC, no control characters. New passwords must pass the blocklist.
+      required:
+      - username
+      - password
+      additionalProperties: false
+    PasswordChange:
+      type: object
+      properties:
+        current_password:
+          type: string
+          format: password
+          minLength: 15
+          maxLength: 256
+          description: Unicode NFC, no control characters. New passwords must pass the blocklist.
+        new_password:
+          type: string
+          format: password
+          minLength: 15
+          maxLength: 256
+          description: Unicode NFC, no control characters. New passwords must pass the blocklist.
+      required:
+      - current_password
+      - new_password
+      additionalProperties: false
+    PublicAccount:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+      required:
+      - id
+      - username
+      additionalProperties: false
+    CsrfToken:
+      type: object
+      properties:
+        csrf_token:
+          type: string
+      required:
+      - csrf_token
+      additionalProperties: false
+    Acknowledgement:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+      additionalProperties: false
+    RpcRequest:
+      oneOf:
+      - $ref: '#/components/schemas/RpcCall'
+      - type: array
+        minItems: 1
+        maxItems: 8
+        items:
+          $ref: '#/components/schemas/RpcCall'
+    RpcCall:
+      type: object
+      properties:
+        jsonrpc:
+          const: '2.0'
+        method:
+          enum:
+          - service.health
+          - lambda.typecheck
+          - lambda.interpret
+          - lambda.compile
+        id:
+          type:
+          - string
+          - number
+          - 'null'
+        params:
+          type: object
+      required:
+      - jsonrpc
+      - method
+      - params
+    RpcResponse:
+      oneOf:
+      - $ref: '#/components/schemas/RpcOutcome'
+      - type: array
+        items:
+          $ref: '#/components/schemas/RpcOutcome'
+    RpcOutcome:
+      type: object
+      properties:
+        jsonrpc:
+          const: '2.0'
+        id:
+          type:
+          - string
+          - number
+          - 'null'
+        result:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+          required:
+          - code
+          - message
+          additionalProperties: true
+      required:
+      - jsonrpc
+      - id
+      oneOf:
+      - required:
+        - result
+      - required:
+        - error
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: lambda_session
+      description: Loopback HttpOnly SameSite=Lax Path=/ cookie. HTTPS uses __Host-lambda_session and Secure.
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Exact configured origin, including scheme and port.
+      schema:
+        type: string
+    BootstrapOrigin:
+      name: Origin
+      in: header
+      required: false
+      description: 'Required for non-browser callers. A browser GET may omit Origin and must present Sec-Fetch-Site:
+        same-origin.'
+      schema:
+        type: string
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Send csrf_token from bootstrap, login, or password change verbatim, with the matching HttpOnly
+        CSRF cookie.
+      schema:
+        type: string
