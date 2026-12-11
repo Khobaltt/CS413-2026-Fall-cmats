@@ -25,6 +25,8 @@ def routes(database_for, security):
                 key, session = security.lookup(request.cookies.get(security.session_cookie))
                 if request.method not in ("GET", "HEAD"):
                     security.validate_csrf(request, key)
+                elif "X-CSRF-Token" in request.headers:
+                    security.validate_token_header(request, key)
                 session.last_activity = security.clock()
                 g.database = database_for(session.account_id)
         if request.content_length is not None and request.content_length > MAX_BODY_BYTES:

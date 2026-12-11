@@ -1,3 +1,4 @@
+import { auth } from "./auth.js";
 import { StorageAdapter } from "./storage.js";
 import { describe, runCases } from "./run.js";
 
@@ -67,8 +68,11 @@ function options(kind, records, currentId) {
 
 async function refresh(kind, success = "") {
     const { adapter, current } = editors[kind];
+    const owner = auth.account?.id;
     try {
-        options(kind, await adapter.list(), current?.record.id);
+        const records = await adapter.list();
+        if (auth.account?.id !== owner) return;
+        options(kind, records, current?.record.id);
         feedback(kind, success);
     } catch (error) {
         feedback(kind, [success, `Could not refresh the list. ${error.message}`].filter(Boolean).join(" "), true);
@@ -166,7 +170,6 @@ for (const [kind, editor] of Object.entries(editors)) {
             await refresh(kind, "Deleted.");
         });
     });
-    perform(kind, () => refresh(kind));
 }
 
 const collections = editors.collection;
@@ -214,6 +217,7 @@ byId("run").addEventListener("click", async () => {
     const snapshot = structuredClone(collections.current.record);
     const summary = byId("run-summary");
     const results = byId("results");
+    const accountId = auth.account?.id;
     const label = `${snapshot.name} · revision ${snapshot.revision}`;
     let passed = 0;
     running = true;
@@ -222,6 +226,7 @@ byId("run").addEventListener("click", async () => {
     summary.textContent = `Running ${label}…`;
     try {
         await runCases(snapshot, (result) => {
+            if (draftOwner !== accountId) return;
             passed += Number(result.pass);
             const row = document.createElement("li");
             row.dataset.caseId = result.id;
@@ -237,7 +242,7 @@ byId("run").addEventListener("click", async () => {
             row.append(status, ` · ${result.name}. Expected ${describe(result.expected)}. Observed ${result.observed}.`, details);
             results.append(row);
         });
-        summary.textContent = `${label} · ${passed} of ${snapshot.cases.length} passed`;
+        if (draftOwner === accountId) summary.textContent = `${label} · ${passed} of ${snapshot.cases.length} passed`;
     } finally {
         running = false;
         updateRunButton();
@@ -249,4 +254,87 @@ window.addEventListener("beforeunload", (event) => {
         event.preventDefault();
         event.returnValue = "";
     }
+});
+let draftOwner = null;
+
+function clearEditors() {
+    for (const kind of Object.keys(editors)) {
+        loadEditor(kind, null);
+        options(kind, [], null);
+        feedback(kind);
+    }
+    byId("results").replaceChildren();
+    byId("run-summary").textContent = "Open a collection with saved cases to run it.";
+}
+
+auth.addEventListener("account", ({ detail: { account, reason } }) => {
+    byId("signed-in").hidden = !account;
+    byId("signed-out").hidden = Boolean(account);
+    byId("workspace").hidden = !account;
+    byId("identity").textContent = account ? `Signed in as ${account.username}` : "";
+    if (!account) {
+        if (reason === "expired" && draftOwner) {
+            byId("account-feedback").textContent = "Your session ended. Sign in as the same user to resume your draft.";
+        }
+        return;
+    }
+    byId("account-feedback").textContent = "";
+    if (draftOwner !== account.id) {
+        const changed = draftOwner !== null;
+        clearEditors();
+        byId("account-feedback").textContent = changed ? "Opened the studio for a different account." : "";
+    }
+    draftOwner = account.id;
+    byId("inline-signin").dataset.previous = account.username;
+    for (const kind of Object.keys(editors)) void refresh(kind);
+});
+
+function bindAccount(id, handler) {
+    const form = byId(id);
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        byId("account-feedback").textContent = "";
+        try {
+            const message = await handler(Object.fromEntries(new FormData(form)));
+            form.reset();
+            if (message) byId("account-feedback").textContent = message;
+        } catch (error) {
+            byId("account-feedback").textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+}
+
+bindAccount("inline-signin", async (body) => {
+    if (draftOwner && body.username.trim().toLowerCase() !== byId("inline-signin").dataset.previous
+        && ["program", "collection", "case"].some(dirty)
+        && !confirm("Signing in to a different account will discard the previous account’s draft. Continue?")) return;
+    await auth.login(body);
+    if (auth.account) byId("inline-signin").dataset.previous = auth.account.username;
+});
+bindAccount("password-form", async (body) => {
+    await auth.changePassword(body);
+    return "Password changed. Other sessions were signed out.";
+});
+byId("logout").addEventListener("click", async () => {
+    if (!canDiscard("program", "collection", "case")) return;
+    const button = byId("logout");
+    button.disabled = true;
+    try {
+        await auth.logout();
+        clearEditors();
+        draftOwner = null;
+        byId("account-feedback").textContent = "Signed out.";
+    } catch (error) {
+        byId("account-feedback").textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
+auth.status().catch((error) => {
+    byId("signed-out").hidden = false;
+    byId("account-feedback").textContent = error.message;
 });

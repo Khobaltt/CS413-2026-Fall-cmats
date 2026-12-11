@@ -1,4 +1,4 @@
-import { requestJson } from "./http.js";
+import { auth } from "./auth.js";
 
 export class StorageAdapter {
     constructor(resource) {
@@ -12,7 +12,7 @@ export class StorageAdapter {
         do {
             const query = new URLSearchParams({ limit: 100 });
             if (cursor) query.set("cursor", cursor);
-            const { payload } = await requestJson(`${this.path}?${query}`);
+            const { payload } = await auth.library(`${this.path}?${query}`);
             items.push(...payload.items);
             cursor = payload.next_cursor;
         } while (cursor);
@@ -20,7 +20,7 @@ export class StorageAdapter {
     }
 
     async item(path, options) {
-        const { payload, tag } = await requestJson(path, options);
+        const { payload, tag } = await auth.library(path, options);
         return { record: payload[this.resource], tag };
     }
 
@@ -35,7 +35,7 @@ export class StorageAdapter {
     }
 
     remove({ record: { id }, tag }) {
-        return requestJson(`${this.path}/${encodeURIComponent(id)}`, { method: "DELETE", tag });
+        return auth.library(`${this.path}/${encodeURIComponent(id)}`, { method: "DELETE", tag });
     }
 
     saveCase(collection, caseId, body) {

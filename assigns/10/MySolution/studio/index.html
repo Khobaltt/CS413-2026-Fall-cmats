@@ -13,9 +13,34 @@
             <h1>LAMBDA-studio</h1>
             <p>Saved programs and reusable test collections</p>
         </div>
-        <p class="memory-note">Programs and collections are cleared when the storage service stops.</p>
+        <p class="memory-note">LAMBDA-studio manages your account and session. Saved records survive restarts and can be recovered from a backup.</p>
     </header>
     <main>
+        <section id="account-panel" aria-label="Account">
+            <div id="signed-out" hidden>
+                <p>Sign in here to keep working on your current drafts.</p>
+                <form id="inline-signin" method="post">
+                    <label>Username <input name="username" autocomplete="username" required></label>
+                    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+                    <button class="primary">Sign in</button>
+                </form>
+                <a href="/register">Register an account</a>
+            </div>
+            <div id="signed-in" hidden>
+                <p id="identity"></p>
+                <button id="logout" type="button">Sign out</button>
+                <details>
+                    <summary>Change password</summary>
+                    <form id="password-form" method="post">
+                        <label>Current password <input name="current_password" type="password" autocomplete="current-password" required></label>
+                        <label>New password <input name="new_password" type="password" autocomplete="new-password" required></label>
+                        <button class="primary">Change password</button>
+                    </form>
+                </details>
+            </div>
+            <p id="account-feedback" role="status"></p>
+        </section>
+        <div id="workspace" hidden>
         <div class="editors">
             <section aria-labelledby="program-title">
                 <div class="heading">
@@ -101,6 +126,7 @@
             <p id="run-summary" role="status">Open a collection with saved cases to run it.</p>
             <ol id="results"></ol>
         </section>
+        </div>
     </main>
 </body>
 </html>

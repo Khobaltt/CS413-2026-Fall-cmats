@@ -1,4 +1,4 @@
-import { requestJson } from "./http.js";
+import { ClientError, requestJson } from "./http.js";
 
 const base = "/api/v1/auth";
 
@@ -36,6 +36,33 @@ class AuthAdapter extends EventTarget {
         });
     }
 
+    async library(path, options = {}) {
+        const accountId = this.account?.id;
+        if (!accountId) throw new ClientError("Sign in to continue.", "authentication_required");
+        try {
+            // Detect a different account signed in using another tab before sending a draft.
+            await this.bootstrap();
+            const token = this.token;
+            const { payload: current } = await requestJson(base + "/me");
+            if (current.id !== accountId) {
+                throw new ClientError("The signed-in account changed. Sign in again here.", "authentication_required");
+            }
+            const response = await requestJson(path, {
+                ...options, headers: { "X-CSRF-Token": token },
+            });
+            if (this.account?.id !== accountId) {
+                throw new ClientError("Your account changed during the request.", "authentication_required");
+            }
+            return response;
+        } catch (error) {
+            if (error.code === "authentication_required" && this.account?.id === accountId) {
+                this.token = null;
+                this.setAccount(null, "expired");
+            }
+            throw error;
+        }
+    }
+
     async login(body) {
         const { payload } = await this.mutate(base + "/login", { method: "POST", body });
         this.token = payload.csrf_token;
@@ -47,6 +74,28 @@ class AuthAdapter extends EventTarget {
         return payload.message;
     }
 
+    async logout() {
+        try {
+            await this.mutate(base + "/logout", { method: "POST" });
+        } catch (error) {
+            if (error.code !== "authentication_required") throw error;
+        }
+        this.token = null;
+        this.setAccount(null, "signed_out");
+    }
+
+    async changePassword(body) {
+        try {
+            const { payload } = await this.mutate(base + "/password", { method: "PUT", body });
+            this.token = payload.csrf_token;
+        } catch (error) {
+            if (error.code === "authentication_required") {
+                this.token = null;
+                this.setAccount(null, "expired");
+            }
+            throw error;
+        }
+    }
 }
 
 export const auth = new AuthAdapter();

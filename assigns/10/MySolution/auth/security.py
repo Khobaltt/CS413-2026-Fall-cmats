@@ -119,6 +119,10 @@ class Security:
 
     def validate_csrf(self, request, key):
         self.validate_origin(request)
+        self.validate_token_header(request, key)
+
+    def validate_token_header(self, request, key):
+
         supplied = request.headers.get("X-CSRF-Token", "")
         cookie = request.cookies.get(self.csrf_cookie, "")
         if (not supplied or len(supplied) > 512 or not supplied.isascii()

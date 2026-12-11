@@ -84,3 +84,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 760px) {
     .editors { grid-template-columns: 1fr; }
 }
+[hidden] { display: none !important; }
+#account-panel { margin-bottom: 1.2rem; }
+#account-panel form, .auth-page form { max-width: 30rem; margin: 0.75rem 0; }
+.auth-page { max-width: 38rem; margin: 3rem auto; }
+.auth-page nav { display: flex; gap: 1rem; }
