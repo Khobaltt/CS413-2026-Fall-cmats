@@ -25,8 +25,8 @@ SCHEMA = (
 )
 
 
-def connect(path):
-    uri = Path(path).resolve().as_uri() + "?mode=rw"
+def connect(path, *, readonly=False):
+    uri = Path(path).resolve().as_uri() + ("?mode=ro" if readonly else "?mode=rw")
     connection = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
     try:
         connection.row_factory = sqlite3.Row
