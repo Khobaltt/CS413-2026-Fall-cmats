@@ -1,10 +1,13 @@
 {
-  "name": "lambda-studio-storage",
+  "name": "lambda-studio",
   "private": true,
   "scripts": {
-    "test": "node --experimental-vm-modules --test tests/studio.test.cjs"
+    "test": "node --test tests/studio.test.cjs"
   },
   "devDependencies": {
-    "jsdom": "26.1.0"
-  }
+    "playwright": "1.58.2"
+  },
+  "_checkpoint_comments": [
+    "EDIT step 15: replace jsdom with a live Chromium and Playwright test"
+  ]
 }
