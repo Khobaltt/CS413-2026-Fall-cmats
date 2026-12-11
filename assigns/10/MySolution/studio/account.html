@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LAMBDA-studio account</title>
+    <link rel="stylesheet" href="/studio/style.css">
+    <script type="module" src="/studio/account.js"></script>
+</head>
+<body>
+    <main class="auth-page">
+        <section>
+            <h1 id="account-title">LAMBDA-studio account</h1>
+            <p id="registration-note" hidden>Use a 3–32 character username and a unique password of 15–256 characters. Registration gives the same acknowledgement for an existing username.</p>
+            <form id="account-form" method="post">
+                <label>Username <input name="username" autocomplete="username" required></label>
+                <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+                <button class="primary">Continue</button>
+            </form>
+            <p id="account-feedback" role="status"></p>
+            <nav><a id="signin-link" href="/signin">Sign in</a> <a id="register-link" href="/register">Register</a> <a href="/">Back to studio</a></nav>
+        </section>
+    </main>
+</body>
+</html>

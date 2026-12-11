@@ -6,8 +6,8 @@ export class ClientError extends Error {
     }
 }
 
-export async function requestJson(path, { method = "GET", body, tag, credentials = "same-origin" } = {}) {
-    const headers = { Accept: "application/json" };
+export async function requestJson(path, { method = "GET", body, tag, headers: extra, credentials = "same-origin" } = {}) {
+    const headers = { Accept: "application/json", ...extra };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (tag !== undefined) headers["If-Match"] = tag;
     let response;
