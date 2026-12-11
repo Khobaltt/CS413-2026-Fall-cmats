@@ -38,7 +38,7 @@ class Session:
 
 
 class Security:
-    def __init__(self, origin):
+    def __init__(self, origin, clock=monotonic):
         parsed = urlsplit(origin)
         if (parsed.scheme not in ("http", "https") or not parsed.hostname
                 or parsed.path or parsed.query or parsed.fragment or parsed.username is not None
@@ -52,7 +52,7 @@ class Security:
         self.csrf_cookie = prefix + "lambda_csrf"
         self.signer = URLSafeTimedSerializer(token_urlsafe(32), salt="lambda-csrf-v1")
         self.context_key = token_bytes(32)
-        self.clock = monotonic
+        self.clock = clock
         self.sessions = {}
         self.attempts = {}
         self.lock = RLock()

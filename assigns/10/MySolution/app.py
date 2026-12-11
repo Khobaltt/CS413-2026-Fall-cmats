@@ -1,5 +1,6 @@
 import os
 import logging
+from time import monotonic
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
@@ -25,12 +26,12 @@ HTTP_CODES = {
     415: ("unsupported_media_type", "The media type is unsupported."),
     500: ("internal_error", "An unexpected error occurred."),
 }
-def create_app(db_path=None, *, origin=None):
+def create_app(db_path=None, *, origin=None, clock=monotonic):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     path = initialize(db_path or os.environ.get("LAMBDA_DB", "instance/library.sqlite3"))
-    security = Security(origin or os.environ.get("LAMBDA_ORIGIN", "http://127.0.0.1:9000"))
-    pagination = Pagination()
+    security = Security(origin or os.environ.get("LAMBDA_ORIGIN", "http://127.0.0.1:9000"), clock)
+    pagination = Pagination(clock)
 
     @app.before_request
     def validate_host():

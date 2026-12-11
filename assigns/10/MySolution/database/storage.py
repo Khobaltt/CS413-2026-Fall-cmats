@@ -21,8 +21,8 @@ class Snapshot:
 
 
 class Pagination:
-    def __init__(self):
-        self.clock = monotonic
+    def __init__(self, clock=monotonic):
+        self.clock = clock
         self.lock = RLock()
         self.snapshots = {}
         self.cursors = {}

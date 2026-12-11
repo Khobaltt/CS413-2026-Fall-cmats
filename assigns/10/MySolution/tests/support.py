@@ -4,6 +4,8 @@ from flask.testing import FlaskClient
 
 ORIGIN = "http://127.0.0.1:9000"
 AUTH = "/api/v1/auth"
+PROGRAMS = "/api/v1/programs"
+COLLECTIONS = "/api/v1/collections"
 SESSION = "lambda_session"
 
 
@@ -38,12 +40,19 @@ class Client(FlaskClient):
         self.set_cookie(SESSION, raw, domain="127.0.0.1")
 
 
-def account(app):
+def account(app, username="student", *, password=None):
     client = app.test_client()
-    credentials = {"username": "student", "password": token_urlsafe(24)}
+    credentials = {"username": username, "password": password or token_urlsafe(24)}
     client.bootstrap()
     result = client.post(AUTH + "/register", json=credentials)
     assert result.status_code == 202, result.json
     result = client.login(credentials)
     assert result.status_code == 200, result.json
     return client, credentials
+
+
+class Clock:
+    now = 0.0
+
+    def __call__(self):
+        return self.now
