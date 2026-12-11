@@ -1,4 +1,3 @@
-# ADD step 05: implement the account and session endpoints
 from flask import Blueprint, jsonify, make_response, request
 
 from database.errors import ApiError, invalid
