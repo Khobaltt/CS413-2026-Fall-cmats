@@ -4,6 +4,7 @@ import logging
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
+from Assign07.app import rpc_routes
 from auth.accounts import Accounts
 from auth.passwords import Passwords
 from auth.routes import auth_routes
@@ -24,7 +25,7 @@ HTTP_CODES = {
     415: ("unsupported_media_type", "The media type is unsupported."),
     500: ("internal_error", "An unexpected error occurred."),
 }
-def create_app(db_path=None, *, origin=None, rpc_url=None):
+def create_app(db_path=None, *, origin=None):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     path = initialize(db_path or os.environ.get("LAMBDA_DB", "instance/library.sqlite3"))
@@ -41,14 +42,16 @@ def create_app(db_path=None, *, origin=None, rpc_url=None):
 
     app.register_blueprint(auth_routes(Accounts(path), Passwords(), security))
     app.register_blueprint(routes(database_for, security))
-    if rpc_url is None:
-        rpc_url = os.environ.get("LAMBDA_RPC_URL", "http://127.0.0.1:8000/rpc")
-    app.register_blueprint(studio_routes(rpc_url))
+    app.register_blueprint(studio_routes())
+    app.register_blueprint(rpc_routes())
     @app.after_request
     def response_headers(response):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        )
         return response
 
     @app.errorhandler(ApiError)

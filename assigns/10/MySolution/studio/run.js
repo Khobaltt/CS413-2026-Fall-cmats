@@ -1,7 +1,10 @@
-import { requestJson } from "./storage.js";
+import { requestJson } from "./http.js";
 
 async function interpret(source) {
-    const { payload } = await requestJson("/studio/interpret", { method: "POST", body: { source } });
+    const { payload } = await requestJson("/rpc", {
+        method: "POST", credentials: "omit",
+        body: { jsonrpc: "2.0", id: 1, method: "lambda.interpret", params: { source } },
+    });
     if (payload?.jsonrpc !== "2.0" || payload.id !== 1
         || Object.hasOwn(payload, "result") === Object.hasOwn(payload, "error")) {
         throw new Error("Invalid reply from LAMBDA3");
