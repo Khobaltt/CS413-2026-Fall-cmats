@@ -1,3 +1,5 @@
+from tempfile import TemporaryDirectory
+import yaml
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -10,7 +12,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from app import create_app
 from database.service import MAX_CASES, MAX_RECORDS
-from database.storage import MAX_SNAPSHOTS, MemoryStore
+from database.storage import MAX_SNAPSHOTS, SQLiteStore
+from support import Client, account
 from database.validation import MAX_BODY_BYTES, MAX_DESCRIPTION, MAX_SOURCE_BYTES
 
 API = "/api/v1"
@@ -20,15 +23,17 @@ PROGRAM = {"name": "Arithmetic", "source": "6 * 7"}
 COLLECTION = {"name": "Smoke tests"}
 CASE = {"name": "Arithmetic", "source": "6 * 7",
         "expected": {"kind": "value", "value": "42"}}
-SPEC = json.loads((Path(__file__).resolve().parents[1] / "openapi.json").read_text())
+SPEC = yaml.safe_load((Path(__file__).resolve().parents[1] / "openapi.yaml").read_text())
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.store = MemoryStore()
-        self.app = create_app(self.store)
-        self.app.config["PROPAGATE_EXCEPTIONS"] = False
-        self.client = self.app.test_client()
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "test.sqlite3"
+        self.app = create_app(self.path)
+        self.app.test_client_class = Client
+        self.client, self.credentials = account(self.app)
 
     def check_schema(self, name, payload):
         schema = {"$ref": "#/components/schemas/" + name, "components": SPEC["components"]}
@@ -254,8 +259,11 @@ class ApiTests(unittest.TestCase):
                          {"items": [second, third], "next_cursor": None})
         self.assertEqual(self.client.get(PROGRAMS).json["items"][-1], added)
         self.error(self.client.get(COLLECTIONS, query_string={"cursor": cursor}), 400, "invalid_request")
-        self.error(create_app().test_client().get(PROGRAMS, query_string={"cursor": cursor}),
-                   400, "invalid_request")
+        restarted = create_app(self.path)
+        restarted.test_client_class = Client
+        new_client = restarted.test_client()
+        self.assertEqual(new_client.login(self.credentials).status_code, 200)
+        self.error(new_client.get(PROGRAMS, query_string={"cursor": cursor}), 400, "invalid_request")
 
     def test_collection_snapshot_includes_old_case_versions(self):
         self.collection({"name": "First"})
@@ -295,6 +303,8 @@ class ApiTests(unittest.TestCase):
 
         def update(source):
             with self.app.test_client() as client:
+                client.set_session(self.client.session_id())
+                client.bootstrap()
                 barrier.wait(timeout=5)
                 return client.put(path, json=PROGRAM | {"source": source}, headers={"If-Match": '"1"'})
 
@@ -332,7 +342,7 @@ class ApiTests(unittest.TestCase):
         self.collection({"name": "Capacity"})
 
     def test_unexpected_errors_are_generic_json(self):
-        with patch.object(self.store, "page", side_effect=RuntimeError("secret failure details")):
+        with patch.object(SQLiteStore, "page", side_effect=RuntimeError("secret failure details")):
             with self.assertLogs(self.app.logger, level="ERROR"):
                 response = self.client.get(PROGRAMS)
         self.assertEqual(self.error(response, 500, "internal_error")["message"],

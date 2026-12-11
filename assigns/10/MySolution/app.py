@@ -1,12 +1,18 @@
 import os
+import logging
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
+from auth.accounts import Accounts
+from auth.passwords import Passwords
+from auth.routes import auth_routes
+from auth.security import Security
 from database.errors import ApiError
 from database.routes import routes
 from database.service import Database
-from database.storage import MemoryStore
+from database.sqlite import initialize
+from database.storage import Pagination, SQLiteStore
 from database.validation import MAX_BODY_BYTES
 from studio_server import studio_routes
 
@@ -18,16 +24,32 @@ HTTP_CODES = {
     415: ("unsupported_media_type", "The media type is unsupported."),
     500: ("internal_error", "An unexpected error occurred."),
 }
-
-
-def create_app(store=None, *, rpc_url=None):
+def create_app(db_path=None, *, origin=None, rpc_url=None):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
-    database = Database(store if store is not None else MemoryStore())
-    app.register_blueprint(routes(database))
+    path = initialize(db_path or os.environ.get("LAMBDA_DB", "instance/library.sqlite3"))
+    security = Security(origin or os.environ.get("LAMBDA_ORIGIN", "http://127.0.0.1:9000"))
+    pagination = Pagination()
+
+    @app.before_request
+    def validate_host():
+        if request.host != security.host:
+            raise ApiError(400, "invalid_host", "Use the configured application host.")
+
+    def database_for(owner):
+        return Database(SQLiteStore(path, owner, pagination))
+
+    app.register_blueprint(auth_routes(Accounts(path), Passwords(), security))
+    app.register_blueprint(routes(database_for, security))
     if rpc_url is None:
         rpc_url = os.environ.get("LAMBDA_RPC_URL", "http://127.0.0.1:8000/rpc")
     app.register_blueprint(studio_routes(rpc_url))
+    @app.after_request
+    def response_headers(response):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.errorhandler(ApiError)
     def api_error(error):
@@ -43,8 +65,14 @@ def create_app(store=None, *, rpc_url=None):
             response.headers["Allow"] = ", ".join(sorted(error.valid_methods))
         return response
 
+    @app.errorhandler(Exception)
+    def unexpected_error(_error):
+        app.logger.error("Unhandled application error.")
+        return jsonify(error={"code": "internal_error", "message": "An unexpected error occurred."}), 500
+
     return app
 
 
 if __name__ == "__main__":
-    create_app().run(host="127.0.0.1", port=9000)
+    logging.getLogger("werkzeug").disabled = True
+    create_app().run(host="127.0.0.1", port=9000, debug=False, use_reloader=False)

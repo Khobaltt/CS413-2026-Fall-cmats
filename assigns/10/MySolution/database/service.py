@@ -37,18 +37,17 @@ class Database:
                  + sum(len(record["cases"]) for record in collections))
         if total >= MAX_RECORDS:
             raise ApiError(409, "capacity_limit", "Total record capacity reached.")
-
     def list(self, kind, limit, cursor):
-        with self.store.transaction:
+        with self.store.transaction(write=False):
             return self.store.page(kind, limit, cursor)
 
     def get(self, kind, record_id):
-        with self.store.transaction:
+        with self.store.transaction(write=False):
             return self._get(kind, record_id)
 
     def create(self, kind, payload):
         values = record_input(kind, payload)
-        with self.store.transaction:
+        with self.store.transaction():
             ensure_unique(self.store.records(kind), values["name"])
             self._check_capacity()
             now = timestamp()
@@ -60,7 +59,7 @@ class Database:
             return record
 
     def update(self, kind, record_id, match, read_body):
-        with self.store.transaction:
+        with self.store.transaction():
             record = self._get(kind, record_id)
             check_revision(match, record["revision"])
             values = record_input(kind, read_body())
@@ -70,13 +69,13 @@ class Database:
             return updated
 
     def delete(self, kind, record_id, match):
-        with self.store.transaction:
+        with self.store.transaction():
             record = self._get(kind, record_id)
             check_revision(match, record["revision"])
             self.store.delete(kind, record_id)
 
     def mutate_case(self, record_id, case_id, match, *, action, read_body=None):
-        with self.store.transaction:
+        with self.store.transaction():
             collection = self._get("collection", record_id)
             cases = list(collection["cases"])
             position = None
