@@ -2,7 +2,7 @@
 
 LAMBDA-studio saves programs and ordered test cases per account, then runs
 selected cases through a separate LAMBDA3 JSON-RPC endpoint. SQLite retains
-committed records across restarts.
+committed records across restarts. Follow the [live walkthrough](EXPLANATION.md#live-walkthrough) after setup.
 
 ## Setup
 
@@ -19,7 +19,7 @@ Open [the studio](http://127.0.0.1:9000/). Register at
 [the registration page](http://127.0.0.1:9000/register), then sign in through
 [the sign-in page](http://127.0.0.1:9000/signin) or the studio’s inline form.
 A new account is empty. The [versioned API](API.md) and
-[public RPC endpoint](Assign07/RPC.md) share this origin. The health endpoint
+[public RPC endpoint](Assig07/RPC.md) share this origin. The health endpoint
 is `GET /api/v1/health`. The local server listens on `127.0.0.1:9000`, with
 the debugger and reloader off. Its default access logger is disabled.
 

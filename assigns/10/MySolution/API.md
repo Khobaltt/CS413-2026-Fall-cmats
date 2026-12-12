@@ -5,7 +5,7 @@ The base URL is `http://127.0.0.1:9000/api/v1`. Send UTF-8 JSON with
 successful writes return JSON. HEAD is also available on GET routes and
 returns headers without a body. Top-level deletes return an empty 204 response.
 The API stores LAMBDA source as text. The studio sends saved test sources
-through the separate LAMBDA3 boundary documented in [Assign07/RPC.md](Assign07/RPC.md).
+through the separate LAMBDA3 boundary documented in [Assig07/RPC.md](Assig07/RPC.md).
 See [openapi.yaml](openapi.yaml) for machine-readable schemas and examples.
 
 | Method and path relative to base | Request | Successful response |

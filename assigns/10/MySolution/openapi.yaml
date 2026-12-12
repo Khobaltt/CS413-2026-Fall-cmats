@@ -1791,7 +1791,7 @@ paths:
       summary: Independent public LAMBDA3 JSON-RPC
       externalDocs:
         description: Method schemas, limits and examples
-        url: ./Assign07/RPC.md
+        url: ./Assig07/RPC.md
       description: 1 MiB body, 8 batch entries, 16384 UTF-8 source bytes and a 2-second deadline per source call.
       security: []
       requestBody:

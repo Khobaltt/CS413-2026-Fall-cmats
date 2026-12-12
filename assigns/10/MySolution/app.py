@@ -5,7 +5,7 @@ from time import monotonic
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from Assign07.app import rpc_routes
+from Assig07.app import rpc_routes
 from auth.accounts import Accounts
 from auth.passwords import Passwords
 from auth.routes import auth_routes
