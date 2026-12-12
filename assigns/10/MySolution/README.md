@@ -1,119 +1,168 @@
-# LAMBDA-studio storage service
+# Password-authenticated LAMBDA-studio
 
-Save named LAMBDA programs and reusable test collections in a local
-in-memory service. Saved entries survive browser reloads while the service
-is running. Restarting the storage service clears all records and cursors.
-Run one storage process so every browser request reaches the same data.
+LAMBDA-studio saves programs and ordered test cases per account, then runs
+selected cases through a separate LAMBDA3 JSON-RPC endpoint. SQLite retains
+committed records across restarts.
 
 ## Setup
 
-Use Python 3.12 or later and Flask 3.1.3. The tests for the studio also need
-Node.js 22 or later and npm. Run these commands from `MySolution/`.
+From `MySolution/` on Python 3.12+ and SQLite 3.37+:
 
-```sh
-python3 -m venv ../lambda-studio-venv
-source ../lambda-studio-venv/bin/activate
-python3 -m pip install -r requirements.txt
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
 ```
 
-In one terminal, start the Assign07 service. Its original service and
-runtime files from the supplied Assign07 solution are included in
-`lambda07/`.
+Open [the studio](http://127.0.0.1:9000/). Register at
+[the registration page](http://127.0.0.1:9000/register), then sign in through
+[the sign-in page](http://127.0.0.1:9000/signin) or the studio’s inline form.
+A new account is empty. The [versioned API](API.md) and
+[public RPC endpoint](Assign07/RPC.md) share this origin. The health endpoint
+is `GET /api/v1/health`. The local server listens on `127.0.0.1:9000`, with
+the debugger and reloader off. Its default access logger is disabled.
 
-```sh
-python3 lambda07/app.py
-```
-
-In a second terminal, activate the same virtual environment and start the
-storage and studio server.
-
-```sh
-source ../lambda-studio-venv/bin/activate
-python3 app.py
-```
-
-Open [LAMBDA-studio](http://127.0.0.1:9000/). The REST API starts at
-`http://127.0.0.1:9000/api/v1`. The studio forwards interpretation requests
-to `http://127.0.0.1:8000/rpc` by default. Set the storage server's
-`LAMBDA_RPC_URL` environment variable to use another running Assign07
-endpoint. The REST storage API works independently of Assign07.
-
-## Architecture
-
-The browser uses a storage adapter for URLs, JSON, pagination, and ETags.
-The REST routes validate HTTP inputs. The database service enforces
-uniqueness, capacity, and revisions under the store's lock. Record
-replacements keep stored pagination snapshots intact.
-
-```mermaid
-flowchart LR
-    UI["Browser studio"] <-->|"saved records"| Adapter["Storage adapter"]
-    Adapter <-->|"HTTP JSON and ETags"| API["Versioned REST API"]
-    API <-->|"atomic operations"| Store["In-memory store"]
-    UI <-->|"test snapshots and results"| Proxy["Studio interpretation route"]
-    Proxy <-->|"JSON-RPC"| Lambda["Assign07 LAMBDA3 service"]
-```
-
-A collection run captures the saved case IDs, source, names, and
-expectations at the moment it starts. Its results keep that revision and
-source even if the user edits a case while the run is in progress.
-
-## REST example
-
-```sh
-curl http://127.0.0.1:9000/api/v1/health
-curl -i -X POST http://127.0.0.1:9000/api/v1/programs \
-  -H 'Content-Type: application/json' \
-  --data '{"name":"Arithmetic","source":"6 * 7"}'
-curl 'http://127.0.0.1:9000/api/v1/programs?limit=50'
-```
-
-Use the returned ID and ETag for conditional writes. See [API.md](API.md)
-for update, delete, conflict, and validation examples and
-[openapi.json](openapi.json) for schemas.
-
-The API allows 100 total programs, collections, and cases combined, 25
-cases per collection, and 100 items per page (default 50). Each source and
-expected value may occupy up to 16,384 UTF-8 bytes. Names may contain up to
-120 characters after trimming and descriptions up to 2,000 characters.
-HTTP bodies are limited to 524,288 bytes. Up to 64 distinct multi-page
-snapshots remain available until restart.
-
-## Studio walkthrough
-
-1. Create a program named **Arithmetic** with source `6 * 7`. Save it,
-   reload the tab, select the program, and click **Open**.
-2. Open the same program in two tabs. Save `7 * 7` in the first tab and
-   attempt to save `8 * 8` in the second. The second tab shows a conflict
-   and keeps its edits visible. Use **Reload server copy** to load `7 * 7`.
-3. Save a collection named **Smoke tests**. Add these cases, clicking **New**
-   in the **Test cases** section before each new case after the first.
-
-| Name | Source snapshot | Expected outcome |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| Arithmetic | `6 * 7` | Formatted value `42` |
-| Syntax | `@` | Syntax error |
-| Typecheck | `1 + true` | Type error |
+| `LAMBDA_DB` | `instance/library.sqlite3` | SQLite path. Use a private directory on a local filesystem. |
+| `LAMBDA_ORIGIN` | `http://127.0.0.1:9000` | Exactly one origin, including port when applicable. The host must match requests. |
+| `LAMBDA_TEST_PYTHON` | `python` | Optional Python executable for the browser test. |
+| `LAMBDA_CHROMIUM` | Playwright-installed Chromium | Optional executable path for the browser test. |
 
-4. Click **Reload server copy** for the collection, then **Run saved cases**.
-   Expect three passes. Expand each result to see the exact source run.
-5. To check failure handling, add a case with source `1 / 0` and expectation
-   **Type error**. This case fails and the other cases still run.
+Same-origin operation needs no CORS. The classroom command uses loopback
+HTTP so the local cookies omit Secure on that interface. HTTPS origins
+require Secure and use `__Host-` cookie names. The classroom command does
+not configure TLS or a public listener.
 
-## Automated checks
+## Account and password policy
 
-From `MySolution/`, with the Python environment active, run the tests.
-The studio suite starts both services on available loopback ports and
-stops them afterward. It uses jsdom to run the actual studio modules in
-separate document contexts and sends real HTTP requests to the two services.
+Usernames accept 3–32 ASCII letters, digits, underscores, and hyphens, starting
+with a letter or digit. Whitespace around the handle is trimmed and the
+username is stored lowercase. A random immutable ID owns records. Registering
+an available username and registering a duplicate both return the same 202
+acknowledgement after policy validation. The UI then invites the user to
+sign in. Unknown and incorrect credentials get the same login error.
 
-```sh
-python3 -m pip install -r requirements-test.txt
-python3 -m unittest discover -s tests -v
+Passwords accept 15–256 Unicode code points, including spaces and printable
+Unicode. NFC is applied before hashing and verification. Control characters
+and invalid Unicode are rejected. Passwords may be pasted or autofilled.
+The small classroom blocklist in `auth/passwords.py` rejects, case
+insensitively, the following common and context-specific values.
+
+- `123456789012345`, `1234567890123456`, `passwordpassword`, `password12345678`
+- `qwertyuiopasdfgh`, `letmeinletmeinletmein`, `correct horse battery staple`
+- `lambda-studio123`, `lambdastudio123`, `lambdastudio2026`, `bostonuniversity`
+- The username, and the username followed by `123` or `2026`, when these pass the length check
+
+Argon2id uses 19 MiB (19,456 KiB), two passes and one lane, with fresh salts.
+Encoded verifiers carry algorithm, salt and work parameters. Verifiers that
+pass with older supported settings are rehashed on login. Verification is
+delegated to argon2-cffi, including the dummy verification for missing accounts.
+The median of 11 local iterations on Python 3.12.16 was **22.4 ms** per hash
+and **22.8 ms** per verify. To remeasure with the included configuration:
+
+```bash
+python -m timeit -r 11 -n 1 -s 'from auth.passwords import HASHER' 'HASHER.hash("benchmark input only")'
+python -m timeit -r 11 -n 1 -s 'from auth.passwords import HASHER; p="benchmark input only"; h=HASHER.hash(p)' 'HASHER.verify(h,p)'
+```
+
+The commands report the fastest repeat. Argon2id settings follow the
+[OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+Attempt windows are 60 seconds, with independent counters per operation.
+Each operation uses both a client-address key and an identity-plus-address
+key. Registration allows 4 attempts per handle/address or 16 per address.
+Login allows 5 or 24. Password change allows 5 per account/address or 16 per
+address. Both successes and failures count. Rejected attempts do not extend
+the timer. Other addresses have independent windows, and shared networks
+can share a limit. The app reads the socket address and ignores forwarded
+client headers. Counters reset at restart.
+
+## Session behavior
+
+Opaque session IDs have 256 bits from Python’s `secrets` module. Only SHA-256
+verifiers and account/timing metadata live in server memory. Idle sessions
+expire after 30 minutes, with a maximum age of 12 hours. Each sign-in rotates
+the cookie. Logout revokes it, and password change revokes other sessions
+and rotates the current one. Restart discards sessions, CSRF signing state,
+throttle counters, and cursors. Sign in again after restart. CSRF details
+and cookie attributes are in [the API contract](API.md).
+
+A studio tab keeps unsaved edits in its current form fields after a 401.
+Sign in inline as the same account, then retry the save. Reloading the page
+loses in-memory drafts, and switching accounts clears the previous account’s
+workspace after confirmation when edits are pending.
+
+## Data, backups and recovery
+
+The schema initializes atomically on an empty database and records an
+application ID and schema version 1. Startup rejects an unrelated or unknown
+schema. Future versions would need an explicit migration transaction. The
+old Assign09 in-memory store has no database file to migrate.
+
+Every SQLite connection enables foreign keys and `synchronous=FULL`.
+SQLite uses WAL and a five-second busy timeout. Each mutation reserves a
+write transaction before checking ownership, revision and capacity. It
+commits the finished record before the API sends success. Cases are ordered
+documents stored with their collection, so a case mutation and a revision
+increment commit together. See the SQLite documentation for [WAL
+synchronization](https://sqlite.org/pragma.html#pragma_synchronous) and
+[online backup](https://www.sqlite.org/backup.html).
+
+Create an online backup in a separate private directory. Use a new filename
+on every backup.
+
+```bash
+mkdir -m 700 -p ../lambda-backups
+python recovery.py backup instance/library.sqlite3 ../lambda-backups/snapshot.sqlite3
+python recovery.py check ../lambda-backups/snapshot.sqlite3
+```
+
+For recovery, stop the service first. Inspect the backup and restore into a
+separate candidate database before replacing live data.
+
+```bash
+python recovery.py check ../lambda-backups/snapshot.sqlite3
+python recovery.py restore ../lambda-backups/snapshot.sqlite3 ../lambda-backups/candidate.sqlite3 --offline
+python recovery.py check ../lambda-backups/candidate.sqlite3
+python recovery.py restore ../lambda-backups/candidate.sqlite3 instance/library.sqlite3 --offline
+python recovery.py check instance/library.sqlite3
+python app.py
+```
+
+If you set `LAMBDA_DB`, use that path in place of the default in these
+commands. The CLI checks application and schema version, integrity and
+foreign keys. It copies a validated SQLite snapshot and handles journal
+state through SQLite. Keep live and backup files on private local storage.
+New databases and backups are mode 0600 on systems that honor POSIX modes.
+Backups contain password verifiers and account data and therefore require
+restricted access. They contain no deployment keys, environment files, or
+session material. A restore can roll back account and password changes made
+after that snapshot. Sessions from before recovery are discarded because
+recovery is offline and the service starts with empty session state.
+
+## Tests
+
+```bash
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -v
 npm ci
+npx playwright install chromium
 npm test
 ```
 
-Set `PYTHON` to a Python executable if the studio suite should use a
-different interpreter. See [TESTING.md](TESTING.md) for test coverage and
-observed results.
+Use Node.js 18+ for the browser runner. The test command starts an isolated
+application and browser. See [TESTING.md](TESTING.md) for runtime details
+and the requirement-to-test mapping.
+
+## Scope and retention
+
+This application provides local username/password accounts. Email verification,
+password reset, identity proofing, external account recovery, MFA, account
+deletion, and production operations are outside scope. Records are retained
+until an owner deletes them in the studio or the operator retires the entire
+local store. Deletions in live data remain in previously captured backups
+until those backups are retired. The operator manages backup retention.
+The bounded LAMBDA3 worker is suitable for the required local demonstration
+and does not provide strong isolation for hosting untrusted workloads publicly.

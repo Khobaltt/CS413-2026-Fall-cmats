@@ -5,7 +5,7 @@ The base URL is `http://127.0.0.1:9000/api/v1`. Send UTF-8 JSON with
 successful writes return JSON. HEAD is also available on GET routes and
 returns headers without a body. Top-level deletes return an empty 204 response.
 The API stores LAMBDA source as text. The studio sends saved test sources
-through the separate LAMBDA3 boundary documented in [Assig07/RPC.md](Assig07/RPC.md).
+through the separate LAMBDA3 boundary documented in [Assign07/RPC.md](Assign07/RPC.md).
 See [openapi.yaml](openapi.yaml) for machine-readable schemas and examples.
 
 | Method and path relative to base | Request | Successful response |
@@ -46,7 +46,7 @@ must match the configured origin. The reply sets an HttpOnly CSRF cookie and
 returns the signed token in the JSON field `csrf_token`. Keep that value in
 memory and send it verbatim as `X-CSRF-Token: <TOKEN>`, with the cookie
 automatically attached. Tokens last ten minutes and bind to either an
-anonymous context or the active session verifier. All authentication and
+anonymous context or the active session through a server-keyed derivation. All authentication and
 library mutations require this header, the cookie, and the exact `Origin`.
 If already signed in, use the session-bound token even for register and login.
 The studio also sends the token on reads to detect a session switch across tabs.
