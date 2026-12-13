@@ -166,3 +166,7 @@ local store. Deletions in live data remain in previously captured backups
 until those backups are retired. The operator manages backup retention.
 The bounded LAMBDA3 worker is suitable for the required local demonstration
 and does not provide strong isolation for hosting untrusted workloads publicly.
+
+## Presentation
+
+The video presentation can be found here: https://drive.google.com/file/d/1QH9jKvdxNdEA6rBCGOo6-CSiBsf1i07O/view?usp=sharing
